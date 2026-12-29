@@ -1,0 +1,36 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build ClickBind.exe with built-in csc.exe
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Verify output binary
+        shell: pwsh
+        run: |
+          if (-not (Test-Path .\ClickBind.exe)) {
+            throw "ClickBind.exe was not generated."
+          }
+          $item = Get-Item .\ClickBind.exe
+          Write-Host "Built $($item.Name) - $([Math]::Round($item.Length / 1KB, 1)) KB"
+
+      - name: Upload ClickBind.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClickBind-win-anycpu
+          path: ClickBind.exe
+          if-no-files-found: error

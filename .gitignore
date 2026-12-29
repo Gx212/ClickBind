@@ -1,0 +1,23 @@
+# User local runtime config (contains personal coordinates & hotkeys)
+clickbind.ini
+clickbind.ini.tmp
+*.ini.tmp
+
+# Build artifacts (published via GitHub Releases)
+ClickBind.exe
+*.exe
+*.pdb
+*.dll
+bin/
+obj/
+
+# Editor / OS temp files
+.vs/
+.vscode/
+*.user
+*.suo
+*.log
+*.tmp
+Thumbs.db
+Desktop.ini
+.DS_Store
