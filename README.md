@@ -1,15 +1,15 @@
 # ClickBind
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D6?style=flat-square&logo=windows)
-![Size](https://img.shields.io/badge/size-~73%20KB-22C55E?style=flat-square)
+![Size](https://img.shields.io/badge/size-~141%20KB-22C55E?style=flat-square)
 ![Dependencies](https://img.shields.io/badge/dependencies-zero-2563EB?style=flat-square)
 [![Build](https://github.com/Gx212/ClickBind/actions/workflows/build.yml/badge.svg)](https://github.com/Gx212/ClickBind/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/Gx212/ClickBind?style=flat-square)](https://github.com/Gx212/ClickBind/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-64748B?style=flat-square)](LICENSE)
 
-极致轻量的 Windows 桌面小工具：将全局快捷键绑定到屏幕上的指定坐标位置，支持**分组切换**、**8× 像素放大镜拾取器**、**点击波纹提示**与**高 DPI（100% / 125% / 150% / 200%）自适应界面**。
+极致轻量的 Windows 桌面小工具：将全局快捷键绑定到屏幕上的指定坐标位置，支持**分组切换**、**多点循环点击**、**8× 像素放大镜拾取器**、**点击波纹提示**与**高 DPI（100% / 125% / 150% / 200%）自适应界面**。
 
-> **Zero external dependencies.** 使用 C# 5 + WinForms + Win32 P/Invoke 编写，直接通过 Windows 自带的 `csc.exe` 编译为 **~73 KB** 单文件程序，开箱即用。
+> **Zero external dependencies.** 使用 C# 5 + WinForms + Win32 P/Invoke 编写，直接通过 Windows 自带的 `csc.exe` 编译为 **~141 KB** 单文件程序（含 16–256px 多尺寸应用图标），开箱即用。
 
 ---
 
@@ -25,6 +25,9 @@
   - 冻结当前整个虚拟桌面画面（悬停菜单、弹窗也能精准拾取）。
   - 自带十字准星、**8× 像素放大镜**、实时 `(X, Y)` 坐标与 `#RRGGBB` 色值显示。
   - 支持方向键微调 `1px`、`Shift + 方向键` 微调 `10px`、`左键 / Enter` 确认、`右键 / Esc` 取消。
+- **单点与多点循环点击模式**
+  - 除传统单点绑定外，支持**多点循环模式**：为同一个快捷键（如 `Alt + 1`）添加 2 个及以上点击位置，第 1 次按点击 `#1`，第 2 次按点击 `#2`，到末尾后自动回到 `#1` 循环往复。
+  - 编辑弹窗支持连续「拾取添加」、选中后「拾取替换」、手动输入 `X/Y` 添加、上移/下移调整顺序与删除；列表实时显示下次将触发的序号（悬停可查看全部点位坐标）。
 - **交互式快捷键录制**
   - 点击录制框直接按下单键（`F1~F12`、`Pause` 等）或组合键（`Ctrl / Alt / Shift / Win`）。
   - 编辑期间自动挂起已注册热键避免误触发；实时检测同组重复及与分组切换热键的冲突。
@@ -45,7 +48,7 @@
 
 ### 方式一：直接下载（推荐）
 
-前往 [Releases 页面](https://github.com/Gx212/ClickBind/releases) 下载最新的 `ClickBind.exe`（约 73 KB），放到任意目录双击即可运行。
+前往 [Releases 页面](https://github.com/Gx212/ClickBind/releases) 下载最新的 `ClickBind.exe`（约 141 KB），放到任意目录双击即可运行。
 
 > 运行时会在 `ClickBind.exe` 同目录生成 `clickbind.ini` 保存你的个人分组与坐标配置。
 
@@ -72,6 +75,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ├── build.bat / build.ps1      # 一键编译脚本（调用 Windows 自带 csc.exe）
 ├── .github/workflows/build.yml # GitHub Actions 自动构建验证
 ├── src/
+│   ├── app.ico                # 多尺寸应用图标（16–256px PNG-in-ICO）
 │   ├── app.manifest           # Per-Monitor V2 DPI 感知与 Common Controls v6
 │   ├── Program.cs             # 入口、DPI 初始化、单实例唤醒
 │   ├── NativeMethods.cs       # Win32 P/Invoke、DPI 缩放辅助、按键格式化

@@ -57,6 +57,32 @@ namespace ClickBind
         }
     }
 
+    public sealed class BindingPoint
+    {
+        public int X { get; set; }
+        public int Y { get; set; }
+
+        public BindingPoint()
+        {
+        }
+
+        public BindingPoint(int x, int y)
+        {
+            X = x;
+            Y = y;
+        }
+
+        public BindingPoint Clone()
+        {
+            return new BindingPoint(X, Y);
+        }
+
+        public override string ToString()
+        {
+            return string.Format("({0}, {1})", X, Y);
+        }
+    }
+
     public sealed class BindingItem
     {
         public string Id { get; set; }
@@ -66,11 +92,14 @@ namespace ClickBind
         public uint VirtualKey { get; set; }
         public int X { get; set; }
         public int Y { get; set; }
+        public bool IsCycleMode { get; set; }
+        public List<BindingPoint> Points { get; set; }
         public ClickAction Action { get; set; }
         public bool RestoreCursor { get; set; }
         public bool Enabled { get; set; }
 
         public int HotkeyId { get; set; }
+        public int NextCycleIndex { get; set; }
         public string StatusText { get; set; }
 
         public BindingItem()
@@ -78,6 +107,7 @@ namespace ClickBind
             Id = Guid.NewGuid().ToString("N");
             GroupId = "";
             Name = "";
+            Points = new List<BindingPoint>();
             Action = ClickAction.LeftClick;
             RestoreCursor = true;
             Enabled = true;
@@ -94,12 +124,33 @@ namespace ClickBind
             copy.VirtualKey = VirtualKey;
             copy.X = X;
             copy.Y = Y;
+            copy.IsCycleMode = IsCycleMode;
+            copy.Points = new List<BindingPoint>();
+            if (Points != null)
+            {
+                for (int i = 0; i < Points.Count; i++)
+                {
+                    copy.Points.Add(Points[i].Clone());
+                }
+            }
             copy.Action = Action;
             copy.RestoreCursor = RestoreCursor;
             copy.Enabled = Enabled;
             copy.HotkeyId = HotkeyId;
+            copy.NextCycleIndex = NextCycleIndex;
             copy.StatusText = StatusText;
             return copy;
+        }
+
+        public List<BindingPoint> GetEffectivePoints()
+        {
+            if (IsCycleMode && Points != null && Points.Count > 0)
+            {
+                return Points;
+            }
+            List<BindingPoint> single = new List<BindingPoint>();
+            single.Add(new BindingPoint(X, Y));
+            return single;
         }
 
         public string HotkeyText
@@ -109,7 +160,32 @@ namespace ClickBind
 
         public string CoordText
         {
-            get { return string.Format("({0}, {1})", X, Y); }
+            get
+            {
+                if (IsCycleMode && Points != null && Points.Count > 0)
+                {
+                    int next = (NextCycleIndex % Points.Count + Points.Count) % Points.Count;
+                    return string.Format("循环{0}点 #{1}", Points.Count, next + 1);
+                }
+                return string.Format("({0}, {1})", X, Y);
+            }
+        }
+
+        public string BuildCoordTooltip()
+        {
+            if (!IsCycleMode || Points == null || Points.Count == 0)
+            {
+                return string.Format("单点点击: ({0}, {1})", X, Y);
+            }
+            StringBuilder sb = new StringBuilder();
+            int next = (NextCycleIndex % Points.Count + Points.Count) % Points.Count;
+            sb.AppendFormat("多点循环（共 {0} 点，下次触发 #{1}）:", Points.Count, next + 1);
+            for (int i = 0; i < Points.Count; i++)
+            {
+                sb.AppendLine();
+                sb.AppendFormat("  #{0}  ({1}, {2}){3}", i + 1, Points[i].X, Points[i].Y, i == next ? "  ← 下次" : "");
+            }
+            return sb.ToString();
         }
 
         public string ActionText
@@ -195,6 +271,14 @@ namespace ClickBind
                 if (string.IsNullOrEmpty(Bindings[i].GroupId) || !groupIds.Contains(Bindings[i].GroupId))
                 {
                     Bindings[i].GroupId = fallbackId;
+                }
+                if (Bindings[i].Points == null)
+                {
+                    Bindings[i].Points = new List<BindingPoint>();
+                }
+                if (Bindings[i].IsCycleMode && Bindings[i].Points.Count == 0)
+                {
+                    Bindings[i].Points.Add(new BindingPoint(Bindings[i].X, Bindings[i].Y));
                 }
             }
 
@@ -401,6 +485,12 @@ namespace ClickBind
                 case "y":
                     if (int.TryParse(val, out iVal)) item.Y = iVal;
                     break;
+                case "mode":
+                    item.IsCycleMode = string.Equals(val.Trim(), "cycle", StringComparison.OrdinalIgnoreCase);
+                    break;
+                case "points":
+                    item.Points = ParsePoints(val);
+                    break;
                 case "action":
                     if (int.TryParse(val, out iVal) && Enum.IsDefined(typeof(ClickAction), iVal))
                     {
@@ -450,6 +540,11 @@ namespace ClickBind
                 sb.AppendLine("vk=" + item.VirtualKey.ToString());
                 sb.AppendLine("x=" + item.X.ToString());
                 sb.AppendLine("y=" + item.Y.ToString());
+                if (item.IsCycleMode && item.Points != null && item.Points.Count > 0)
+                {
+                    sb.AppendLine("mode=cycle");
+                    sb.AppendLine("points=" + SerializePoints(item.Points));
+                }
                 sb.AppendLine("action=" + ((int)item.Action).ToString());
                 sb.AppendLine("restoreCursor=" + item.RestoreCursor.ToString());
                 sb.AppendLine("enabled=" + item.Enabled.ToString());
@@ -465,6 +560,50 @@ namespace ClickBind
             {
                 File.Move(tempPath, path);
             }
+        }
+
+        private static List<BindingPoint> ParsePoints(string raw)
+        {
+            List<BindingPoint> list = new List<BindingPoint>();
+            if (string.IsNullOrEmpty(raw))
+            {
+                return list;
+            }
+
+            string[] tokens = raw.Split(';');
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                string token = tokens[i].Trim();
+                if (token.Length == 0)
+                {
+                    continue;
+                }
+                string[] parts = token.Split(',');
+                if (parts.Length != 2)
+                {
+                    continue;
+                }
+                int px;
+                int py;
+                if (int.TryParse(parts[0].Trim(), out px) && int.TryParse(parts[1].Trim(), out py))
+                {
+                    list.Add(new BindingPoint(px, py));
+                }
+            }
+            return list;
+        }
+
+        private static string SerializePoints(List<BindingPoint> points)
+        {
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < points.Count; i++)
+            {
+                if (i > 0) sb.Append(';');
+                sb.Append(points[i].X.ToString());
+                sb.Append(',');
+                sb.Append(points[i].Y.ToString());
+            }
+            return sb.ToString();
         }
 
         private static string EscapeValue(string value)

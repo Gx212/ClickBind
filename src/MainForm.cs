@@ -390,6 +390,7 @@ namespace ClickBind
             _listView.CheckBoxes = true;
             _listView.MultiSelect = false;
             _listView.HideSelection = false;
+            _listView.ShowItemToolTips = true;
             _listView.BorderStyle = BorderStyle.FixedSingle;
             _listView.BackColor = Color.White;
             _listView.Font = _uiFont;
@@ -397,7 +398,10 @@ namespace ClickBind
 
             int colEnableW = Math.Max(S(54), NativeMethods.MeasureTextWidth("启用", _uiFont) + S(22));
             int colHotkeyW = Math.Max(S(138), NativeMethods.MeasureTextWidth("Ctrl + Shift + 9", _hotkeyFont) + S(18));
-            int colCoordW = Math.Max(S(108), NativeMethods.MeasureTextWidth("(-1920, -1080)", _coordFont) + S(16));
+            int colCoordSample = Math.Max(
+                NativeMethods.MeasureTextWidth("(-1920, -1080)", _coordFont),
+                NativeMethods.MeasureTextWidth("循环10点 #10", _coordFont));
+            int colCoordW = Math.Max(S(112), colCoordSample + S(18));
             int colActionW = Math.Max(S(86), NativeMethods.MeasureTextWidth("左键双击", _uiFont) + S(18));
             int colRestoreW = Math.Max(S(80), NativeMethods.MeasureTextWidth("恢复鼠标", _uiFont) + S(16));
             int colStatusW = Math.Max(S(84), NativeMethods.MeasureTextWidth("权限受限", _statusFont) + S(18));
@@ -980,6 +984,7 @@ namespace ClickBind
                     ListViewItem row = new ListViewItem("");
                     row.Checked = item.Enabled;
                     row.Tag = item;
+                    row.ToolTipText = item.BuildCoordTooltip();
                     row.UseItemStyleForSubItems = false;
 
                     row.SubItems.Add(item.Name);
@@ -1436,16 +1441,46 @@ namespace ClickBind
             base.WndProc(ref m);
         }
 
+        private void UpdateBindingRowCoord(BindingItem binding)
+        {
+            for (int i = 0; i < _listView.Items.Count; i++)
+            {
+                ListViewItem row = _listView.Items[i];
+                BindingItem item = row.Tag as BindingItem;
+                if (item != null && item.Id == binding.Id)
+                {
+                    row.SubItems[3].Text = item.CoordText;
+                    row.ToolTipText = item.BuildCoordTooltip();
+                    break;
+                }
+            }
+        }
+
         private void TriggerBinding(BindingItem binding, bool waitModifiers)
         {
-            int x = binding.X;
-            int y = binding.Y;
+            List<BindingPoint> pts = binding.GetEffectivePoints();
+            bool isCycle = binding.IsCycleMode && pts.Count > 1;
+            int stepIndex = isCycle ? ((binding.NextCycleIndex % pts.Count + pts.Count) % pts.Count) : 0;
+            int totalSteps = pts.Count;
+            BindingPoint targetPt = pts[stepIndex];
+            int x = targetPt.X;
+            int y = targetPt.Y;
+            int nextIndex = (stepIndex + 1) % totalSteps;
+
+            if (isCycle)
+            {
+                binding.NextCycleIndex = nextIndex;
+                UpdateBindingRowCoord(binding);
+            }
+
             ClickAction action = binding.Action;
             bool restore = binding.RestoreCursor;
             uint mods = waitModifiers ? binding.Modifiers : 0;
             bool showRipple = _config.Settings.ShowRipple;
             string name = binding.Name;
             string timeText = DateTime.Now.ToString("HH:mm:ss");
+            string stepTag = isCycle ? string.Format(" [{0}/{1}]", stepIndex + 1, totalSteps) : "";
+            string nextHint = isCycle ? string.Format("（下次 #{0}）", nextIndex + 1) : "";
 
             ThreadPool.QueueUserWorkItem(delegate
             {
@@ -1480,11 +1515,11 @@ namespace ClickBind
                         {
                             if (ok)
                             {
-                                SetFooter(string.Format("[{0}] 已触发: {1} {2} ({3}, {4})", timeText, name, BindingItem.GetActionLabel(action), x, y));
+                                SetFooter(string.Format("[{0}] 已触发: {1}{2} {3} ({4}, {5}){6}", timeText, name, stepTag, BindingItem.GetActionLabel(action), x, y, nextHint));
                             }
                             else
                             {
-                                SetFooter(string.Format("[{0}] 触发受阻: {1}（目标窗口可能是管理员权限）", timeText, name));
+                                SetFooter(string.Format("[{0}] 触发受阻: {1}{2}（目标窗口可能是管理员权限）", timeText, name, stepTag));
                             }
                         }));
                     }

@@ -8,6 +8,7 @@ if (-not (Test-Path $csc)) {
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $out = Join-Path $root "ClickBind.exe"
 $manifest = Join-Path $root "src\app.manifest"
+$icon = Join-Path $root "src\app.ico"
 $sources = @(
     (Join-Path $root "src\NativeMethods.cs"),
     (Join-Path $root "src\Models.cs"),
@@ -26,6 +27,7 @@ $sources = @(
     /codepage:65001 `
     /utf8output `
     "/win32manifest:$manifest" `
+    "/win32icon:$icon" `
     "/out:$out" `
     /reference:System.dll `
     /reference:System.Drawing.dll `
